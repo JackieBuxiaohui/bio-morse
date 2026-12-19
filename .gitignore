@@ -1,0 +1,25 @@
+# Android / Kotlin
+*.iml
+.gradle/
+local.properties
+*.apk
+*.aab
+build/
+captures/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# 音频素材（大文件，按需用 Git LFS 或不放仓库）
+*.wav
+*.mp3
+*.m4a
+
+# 临时
+.tmp/
