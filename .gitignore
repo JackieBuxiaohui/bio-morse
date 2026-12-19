@@ -22,6 +22,8 @@ Thumbs.db
 *.m4a
 # App 内置的短音效很小（各 3.8KB），必须入库才能构建
 !app/src/main/res/raw/*.wav
+# 生成 App 音效用的原始动物叫声素材（约 50–140KB/个）
+!tools/sound_sources/*.wav
 
 # 临时
 .tmp/

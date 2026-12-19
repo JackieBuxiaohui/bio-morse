@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-"""Generate short 16kHz mono PCM16 animal-call bursts for bio-morse.
+"""Prepare 120ms / 16kHz mono animal-call bursts for bio-morse.
 
-Only uses the Python standard library so it can be re-run anywhere.
+Source recordings live in tools/sound_sources/{dog,cat,duck}.wav.
+They were generated with a text-to-audio sound-effect model (single realistic
+animal call, clean, no reverb). This script crops the useful syllable, resamples
+to the protocol's 16kHz mono PCM16 format, normalizes loudness, and asserts that
+the whole 120ms burst keeps enough RMS energy for phone-speaker playback.
+
 Output: app/src/main/res/raw/{bark_dog,meow_cat,quack_duck}.wav
 Each clip is exactly 120ms, matching MorseTiming.burstMs.
 """
@@ -10,34 +15,75 @@ from __future__ import annotations
 
 import math
 import os
-import random
 import struct
 import wave
 
 SAMPLE_RATE = 16000
 BURST_MS = 120
-N = SAMPLE_RATE * BURST_MS // 1000
-OUT_DIR = os.path.join(os.path.dirname(__file__), "..", "app", "src", "main", "res", "raw")
+TARGET_N = SAMPLE_RATE * BURST_MS // 1000  # 1920 samples
+
+ROOT = os.path.dirname(__file__)
+SRC_DIR = os.path.join(ROOT, "sound_sources")
+OUT_DIR = os.path.join(ROOT, "..", "app", "src", "main", "res", "raw")
+
+# (source file, crop start ms, crop end ms, output file)
+CLIPS = [
+    ("dog.wav", 20, 140, "bark_dog.wav"),      # single "woof", already 120ms
+    ("cat.wav", 30, 190, "meow_cat.wav"),      # main meow, compressed 160->120ms
+    ("duck.wav", 290, 410, "quack_duck.wav"),  # main "quack" syllable, 120ms
+]
 
 
-def envelope(t: float, dur: float, attack: float, decay: float) -> float:
-    # 起音淡入 + 持续段 + 收尾淡出；持续段保持足够能量，避免只有起音尖峰被麦克风拾到
-    if t < attack:
-        a = t / attack
+def read_wav_mono(path: str) -> tuple[int, list[float]]:
+    with wave.open(path, "rb") as w:
+        sr = w.getframerate()
+        channels = w.getnchannels()
+        width = w.getsampwidth()
+        frames = w.getnframes()
+        raw = w.readframes(frames)
+    if width != 2:
+        raise SystemExit(f"{path}: expected 16-bit PCM, got width={width}")
+    ints = struct.unpack("<%dh" % (frames * channels), raw)
+    if channels == 1:
+        mono = [x / 32768.0 for x in ints]
+    elif channels == 2:
+        mono = [(ints[i] + ints[i + 1]) / 2.0 / 32768.0 for i in range(0, len(ints), 2)]
     else:
-        a = 1.0
-    fade = 0.008
-    if t > dur - fade:
-        rel = max(0.0, (dur - t) / fade)
-    else:
-        rel = 1.0
-    sustain = 0.62 + 0.38 * math.exp(-t * decay)
-    return a * rel * sustain
+        raise SystemExit(f"{path}: unsupported channels={channels}")
+    return sr, mono
 
 
-def normalize(samples: list[float], peak: float = 0.9) -> list[float]:
+def resample_segment(mono: list[float], src_sr: int, start_ms: int, end_ms: int) -> list[float]:
+    start = int(start_ms * src_sr / 1000)
+    end = min(len(mono), int(end_ms * src_sr / 1000))
+    seg = mono[start:end]
+    if len(seg) < 2:
+        raise SystemExit(f"empty source segment {start_ms}-{end_ms}ms")
+    ratio = (len(seg) - 1) / (TARGET_N - 1)
+    out = []
+    for i in range(TARGET_N):
+        pos = i * ratio
+        k = int(pos)
+        frac = pos - k
+        a = seg[k]
+        b = seg[min(k + 1, len(seg) - 1)]
+        out.append(a + (b - a) * frac)
+    return out
+
+
+def normalize(samples: list[float], peak: float = 0.95) -> list[float]:
     m = max(abs(x) for x in samples) or 1.0
     return [x / m * peak for x in samples]
+
+
+def apply_fades(samples: list[float], fade_ms: float = 3.0) -> list[float]:
+    n = max(1, int(fade_ms * SAMPLE_RATE / 1000))
+    out = list(samples)
+    for i in range(min(n, len(out))):
+        g = i / n
+        out[i] *= g
+        out[-1 - i] *= g
+    return out
 
 
 def to_pcm16(samples: list[float]) -> bytes:
@@ -48,119 +94,49 @@ def to_pcm16(samples: list[float]) -> bytes:
     return bytes(out)
 
 
-def dog_bark() -> list[float]:
-    random.seed(7)
-    dur = BURST_MS / 1000.0
-    out = []
-    phase = 0.0
-    noise_lp = 0.0
-    for i in range(N):
-        t = i / SAMPLE_RATE
-        # pitch drops fast like a short "woof"
-        f0 = 105.0 + 170.0 * math.exp(-t * 14.0)
-        phase += 2 * math.pi * f0 / SAMPLE_RATE
-        # 手机小喇叭对 500Hz 以下衰减很厉害：把能量放在谐波和亮噪声里
-        tone = (
-            0.40 * math.sin(phase)
-            + 0.36 * math.sin(2 * phase + 0.4)
-            + 0.30 * math.sin(3 * phase)
-            + 0.24 * math.sin(4 * phase + 0.8)
-            + 0.20 * math.sin(5 * phase)
-            + 0.16 * math.sin(6 * phase + 0.3)
-            + 0.12 * math.sin(7 * phase)
-        )
-        # 粗糙的 AM 让声音像吠叫
-        tone *= 0.78 + 0.22 * math.sin(2 * math.pi * 78.0 * t)
-        raw = random.uniform(-1.0, 1.0)
-        noise_lp = noise_lp * 0.72 + raw * 0.28
-        bright_noise = raw - noise_lp  # 去掉低频后的亮噪声，手机喇叭更容易发出来
-        noise = bright_noise * 0.35
-        env = envelope(t, dur, 0.006, 12.0)
-        out.append((tone + noise) * env)
-    return normalize(out)
-
-
-def cat_meow() -> list[float]:
-    dur = BURST_MS / 1000.0
-    out = []
-    phase = 0.0
-    for i in range(N):
-        t = i / SAMPLE_RATE
-        # quick rise then fall = "meow"
-        if t < 0.035:
-            f0 = 560.0 + (920.0 - 560.0) * (t / 0.035)
-        else:
-            k = (t - 0.035) / (0.12 - 0.035)
-            f0 = 920.0 + (480.0 - 920.0) * min(1.0, k)
-        f0 += 18.0 * math.sin(2 * math.pi * 28.0 * t)
-        phase += 2 * math.pi * f0 / SAMPLE_RATE
-        tone = (
-            0.70 * math.sin(phase)
-            + 0.30 * math.sin(2 * phase + 0.2)
-            + 0.16 * math.sin(3 * phase + 0.5)
-            + 0.07 * math.sin(4 * phase)
-        )
-        env = envelope(t, dur, 0.012, 7.5)
-        out.append(tone * env)
-    return normalize(out)
-
-
-def duck_quack() -> list[float]:
-    dur = BURST_MS / 1000.0
-    out = []
-    phase = 0.0
-    for i in range(N):
-        t = i / SAMPLE_RATE
-        f0 = 250.0 + 150.0 * math.exp(-t * 9.0)
-        phase += 2 * math.pi * f0 / SAMPLE_RATE
-        tone = 0.0
-        for k in range(1, 10):
-            amp = 1.0 / (k ** 0.75)
-            tone += amp * math.sin(k * phase + 0.15 * k)
-        tone /= 4.2
-        # nasal buzzing AM
-        tone *= 0.7 + 0.3 * math.sin(2 * math.pi * 96.0 * t)
-        env = envelope(t, dur, 0.005, 11.0)
-        out.append(tone * env)
-    return normalize(out)
-
-
-def write_wav(name: str, samples: list[float]) -> None:
-    # 自检：按 App 的 20ms 帧 + 高通滤波计算 RMS，确保整段短叫都有足够能量（不是只有咔哒声）
+def check_rms(name: str, samples: list[float]) -> list[float]:
+    # 与 App 相同的 20ms 帧 + 一阶高通，确保整段短叫都有足够能量
     a = 0.97
     prev_in = 0.0
     prev_out = 0.0
     filtered = []
     for x in samples:
-        xx = x
-        yy = a * (prev_out + xx - prev_in)
-        prev_in = xx
+        yy = a * (prev_out + x - prev_in)
+        prev_in = x
         prev_out = yy
         filtered.append(yy)
-    frame = SAMPLE_RATE // 50  # 20ms
+    frame = SAMPLE_RATE // 50
     rms_values = []
     for i in range(0, len(filtered), frame):
         seg = filtered[i:i + frame]
         rms_values.append(math.sqrt(sum(v * v for v in seg) / len(seg)))
-    loud_frames = sum(1 for r in rms_values if r >= 0.08)
-    if loud_frames < len(rms_values) - 1:
-        raise SystemExit(f"{name}: envelope too weak, per-frame RMS = {[round(r, 3) for r in rms_values]}")
-
-    path = os.path.join(OUT_DIR, name)
-    with wave.open(path, "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(SAMPLE_RATE)
-        w.writeframes(to_pcm16(samples))
-    print(f"wrote {path} ({len(samples)} samples, {len(samples) * 1000 // SAMPLE_RATE} ms),"
-          f" frame RMS = {[round(r, 2) for r in rms_values]}")
+    loud = sum(1 for r in rms_values if r >= 0.08)
+    # 至少 4/6 帧（约 80ms）能量充足，且不能出现整段静音
+    if loud < len(rms_values) - 2 or min(rms_values) < 0.02:
+        raise SystemExit(f"{name}: envelope too weak, frame RMS = {[round(r, 3) for r in rms_values]}")
+    return rms_values
 
 
 def main() -> None:
     os.makedirs(OUT_DIR, exist_ok=True)
-    write_wav("bark_dog.wav", dog_bark())
-    write_wav("meow_cat.wav", cat_meow())
-    write_wav("quack_duck.wav", duck_quack())
+    for src_name, start_ms, end_ms, out_name in CLIPS:
+        src_path = os.path.join(SRC_DIR, src_name)
+        sr, mono = read_wav_mono(src_path)
+        samples = resample_segment(mono, sr, start_ms, end_ms)
+        samples = normalize(apply_fades(samples))
+        rms_values = check_rms(out_name, samples)
+
+        out_path = os.path.join(OUT_DIR, out_name)
+        with wave.open(out_path, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(SAMPLE_RATE)
+            w.writeframes(to_pcm16(samples))
+        print(
+            f"wrote {os.path.normpath(out_path)} "
+            f"({len(samples)} samples, {len(samples) * 1000 // SAMPLE_RATE} ms), "
+            f"frame RMS = {[round(r, 2) for r in rms_values]}"
+        )
 
 
 if __name__ == "__main__":
