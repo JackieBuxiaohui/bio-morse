@@ -21,18 +21,21 @@ OUT_DIR = os.path.join(os.path.dirname(__file__), "..", "app", "src", "main", "r
 
 
 def envelope(t: float, dur: float, attack: float, decay: float) -> float:
+    # 起音淡入 + 持续段 + 收尾淡出；持续段保持足够能量，避免只有起音尖峰被麦克风拾到
     if t < attack:
         a = t / attack
     else:
         a = 1.0
-    rel = 0.0
-    fade = 0.006
+    fade = 0.008
     if t > dur - fade:
         rel = max(0.0, (dur - t) / fade)
-    return a * math.exp(-t * decay) * rel
+    else:
+        rel = 1.0
+    sustain = 0.62 + 0.38 * math.exp(-t * decay)
+    return a * rel * sustain
 
 
-def normalize(samples: list[float], peak: float = 0.85) -> list[float]:
+def normalize(samples: list[float], peak: float = 0.9) -> list[float]:
     m = max(abs(x) for x in samples) or 1.0
     return [x / m * peak for x in samples]
 
@@ -56,20 +59,23 @@ def dog_bark() -> list[float]:
         # pitch drops fast like a short "woof"
         f0 = 105.0 + 170.0 * math.exp(-t * 14.0)
         phase += 2 * math.pi * f0 / SAMPLE_RATE
-        # harmonics + formant-ish emphasis
+        # 手机小喇叭对 500Hz 以下衰减很厉害：把能量放在谐波和亮噪声里
         tone = (
-            0.55 * math.sin(phase)
-            + 0.35 * math.sin(2 * phase + 0.4)
-            + 0.22 * math.sin(3 * phase)
-            + 0.12 * math.sin(4 * phase + 0.8)
-            + 0.08 * math.sin(5 * phase)
+            0.40 * math.sin(phase)
+            + 0.36 * math.sin(2 * phase + 0.4)
+            + 0.30 * math.sin(3 * phase)
+            + 0.24 * math.sin(4 * phase + 0.8)
+            + 0.20 * math.sin(5 * phase)
+            + 0.16 * math.sin(6 * phase + 0.3)
+            + 0.12 * math.sin(7 * phase)
         )
-        # rough AM gives bark texture
-        tone *= 0.75 + 0.25 * math.sin(2 * math.pi * 78.0 * t)
+        # 粗糙的 AM 让声音像吠叫
+        tone *= 0.78 + 0.22 * math.sin(2 * math.pi * 78.0 * t)
         raw = random.uniform(-1.0, 1.0)
         noise_lp = noise_lp * 0.72 + raw * 0.28
-        noise = noise_lp * 0.45
-        env = envelope(t, dur, 0.006, 15.0)
+        bright_noise = raw - noise_lp  # 去掉低频后的亮噪声，手机喇叭更容易发出来
+        noise = bright_noise * 0.35
+        env = envelope(t, dur, 0.006, 12.0)
         out.append((tone + noise) * env)
     return normalize(out)
 
@@ -120,13 +126,34 @@ def duck_quack() -> list[float]:
 
 
 def write_wav(name: str, samples: list[float]) -> None:
+    # 自检：按 App 的 20ms 帧 + 高通滤波计算 RMS，确保整段短叫都有足够能量（不是只有咔哒声）
+    a = 0.97
+    prev_in = 0.0
+    prev_out = 0.0
+    filtered = []
+    for x in samples:
+        xx = x
+        yy = a * (prev_out + xx - prev_in)
+        prev_in = xx
+        prev_out = yy
+        filtered.append(yy)
+    frame = SAMPLE_RATE // 50  # 20ms
+    rms_values = []
+    for i in range(0, len(filtered), frame):
+        seg = filtered[i:i + frame]
+        rms_values.append(math.sqrt(sum(v * v for v in seg) / len(seg)))
+    loud_frames = sum(1 for r in rms_values if r >= 0.08)
+    if loud_frames < len(rms_values) - 1:
+        raise SystemExit(f"{name}: envelope too weak, per-frame RMS = {[round(r, 3) for r in rms_values]}")
+
     path = os.path.join(OUT_DIR, name)
     with wave.open(path, "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(SAMPLE_RATE)
         w.writeframes(to_pcm16(samples))
-    print(f"wrote {path} ({len(samples)} samples, {len(samples) * 1000 // SAMPLE_RATE} ms)")
+    print(f"wrote {path} ({len(samples)} samples, {len(samples) * 1000 // SAMPLE_RATE} ms),"
+          f" frame RMS = {[round(r, 2) for r in rms_values]}")
 
 
 def main() -> None:
