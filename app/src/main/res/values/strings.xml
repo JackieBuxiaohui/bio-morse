@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">bio-morse</string>
+    <string name="tagline">两台手机，一声动物叫，零网络。</string>
+    <string name="input_hint">输入中文（最多 15 字）</string>
+    <string name="action_preview">编码预览</string>
+    <string name="preview_placeholder">输入中文后点击「编码预览」，查看中文电码与摩斯码。</string>
+    <string name="counter_format">%1$d / 15</string>
+</resources>
