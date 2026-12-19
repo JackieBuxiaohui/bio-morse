@@ -10,18 +10,26 @@ class ChineseTelegraphEncoder(
 ) : CharEncoder {
 
     /** 汉字 -> 4 位数字符号流；未知字符 -> "?"。 */
-    override fun encode(plain: String): List<String> {
-        val symbols = ArrayList<String>(plain.length * 4)
+    override fun encode(plain: String): List<String> = encodeGroups(plain).flatten()
+
+    /**
+     * 明文 -> 按「字符」分组的符号流。
+     *
+     * 每个汉字固定一组 4 位数字；空白忽略；表外字符单独一组 ["?"]。
+     * 音频调度层用分组来插入较长的汉字间隔。
+     */
+    fun encodeGroups(plain: String): List<List<String>> {
+        val groups = ArrayList<List<String>>()
         for (ch in plain) {
             if (ch.isWhitespace()) continue
             val code = table.codeOf(ch)
             if (code != null) {
-                for (digit in code) symbols += digit.toString()
+                groups += code.map { it.toString() }
             } else {
-                symbols += CharEncoder.PLACEHOLDER
+                groups += listOf(CharEncoder.PLACEHOLDER)
             }
         }
-        return symbols
+        return groups
     }
 
     /**

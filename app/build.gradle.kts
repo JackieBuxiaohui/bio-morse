@@ -11,8 +11,8 @@ android {
         applicationId = "biomorse.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "0.2"
     }
 
     buildTypes {
@@ -39,6 +39,9 @@ kotlin {
 
 dependencies {
     implementation(project(":core:morse_codec"))
+    implementation(project(":core:audio_scheduler"))
+    implementation(project(":core:audio_listener"))
+    implementation(project(":core:channel"))
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.constraintlayout)
     implementation(libs.material)

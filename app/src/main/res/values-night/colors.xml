@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#0F1215</color>
+    <color name="surface">#1A1F24</color>
+    <color name="text_primary">#E9EEF2</color>
+    <color name="text_secondary">#9AA6B2</color>
+    <color name="accent">#2BB596</color>
+    <color name="accent_soft">#153B34</color>
+    <color name="bubble_incoming">#252C33</color>
+    <color name="bubble_incoming_text">#E9EEF2</color>
+    <color name="bubble_outgoing">#15856C</color>
+    <color name="bubble_outgoing_text">#FFFFFF</color>
+    <color name="status_listening">#2BC48A</color>
+    <color name="status_decoding">#F0B429</color>
+    <color name="status_sending">#F06A6A</color>
+    <color name="status_idle">#7B8794</color>
+    <color name="warn">#F0B429</color>
+    <color name="error">#F06A6A</color>
+    <color name="divider">#2B333B</color>
+    <color name="debug_bg">#0A0D0F</color>
+    <color name="debug_text">#8FE3CB</color>
+</resources>

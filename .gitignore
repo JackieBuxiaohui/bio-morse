@@ -20,6 +20,8 @@ Thumbs.db
 *.wav
 *.mp3
 *.m4a
+# App 内置的短音效很小（各 3.8KB），必须入库才能构建
+!app/src/main/res/raw/*.wav
 
 # 临时
 .tmp/
