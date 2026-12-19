@@ -21,6 +21,7 @@ data class SoundProfile(
 
 object SoundProfileCatalog {
     val all: List<SoundProfile> = listOf(
+        SoundProfile(id = "tone", displayName = "测试音", callName = "哔", burstResId = R.raw.tone_test),
         SoundProfile(id = "dog", displayName = "狗", callName = "汪", burstResId = R.raw.bark_dog),
         SoundProfile(id = "cat", displayName = "猫", callName = "喵", burstResId = R.raw.meow_cat),
         SoundProfile(id = "duck", displayName = "鸭", callName = "嘎", burstResId = R.raw.quack_duck),

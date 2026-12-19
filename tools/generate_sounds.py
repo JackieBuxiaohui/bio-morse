@@ -117,26 +117,48 @@ def check_rms(name: str, samples: list[float]) -> list[float]:
     return rms_values
 
 
+def test_tone() -> list[float]:
+    """880Hz short beep used to verify the whole audio/protocol pipeline first."""
+    dur = BURST_MS / 1000.0
+    fade = 0.008
+    out = []
+    for i in range(TARGET_N):
+        t = i / SAMPLE_RATE
+        s = 0.75 * math.sin(2.0 * math.pi * 880.0 * t) + 0.18 * math.sin(2.0 * math.pi * 1760.0 * t)
+        if t < fade:
+            env = t / fade
+        elif t > dur - fade:
+            env = max(0.0, (dur - t) / fade)
+        else:
+            env = 1.0
+        out.append(s * env)
+    return normalize(out, 0.8)
+
+
+def write_clip(out_name: str, samples: list[float]) -> None:
+    rms_values = check_rms(out_name, samples)
+    out_path = os.path.join(OUT_DIR, out_name)
+    with wave.open(out_path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SAMPLE_RATE)
+        w.writeframes(to_pcm16(samples))
+    print(
+        f"wrote {os.path.normpath(out_path)} "
+        f"({len(samples)} samples, {len(samples) * 1000 // SAMPLE_RATE} ms), "
+        f"frame RMS = {[round(r, 2) for r in rms_values]}"
+    )
+
+
 def main() -> None:
     os.makedirs(OUT_DIR, exist_ok=True)
+    write_clip("tone_test.wav", test_tone())
     for src_name, start_ms, end_ms, out_name in CLIPS:
         src_path = os.path.join(SRC_DIR, src_name)
         sr, mono = read_wav_mono(src_path)
         samples = resample_segment(mono, sr, start_ms, end_ms)
         samples = normalize(apply_fades(samples))
-        rms_values = check_rms(out_name, samples)
-
-        out_path = os.path.join(OUT_DIR, out_name)
-        with wave.open(out_path, "wb") as w:
-            w.setnchannels(1)
-            w.setsampwidth(2)
-            w.setframerate(SAMPLE_RATE)
-            w.writeframes(to_pcm16(samples))
-        print(
-            f"wrote {os.path.normpath(out_path)} "
-            f"({len(samples)} samples, {len(samples) * 1000 // SAMPLE_RATE} ms), "
-            f"frame RMS = {[round(r, 2) for r in rms_values]}"
-        )
+        write_clip(out_name, samples)
 
 
 if __name__ == "__main__":
