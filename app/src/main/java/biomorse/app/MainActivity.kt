@@ -3,9 +3,12 @@ package biomorse.app
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -33,6 +36,9 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import biomorse.app.audio.MicListener
 import biomorse.app.audio.PcmClip
 import biomorse.app.audio.PcmTrackBuilder
@@ -146,7 +152,10 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         // 一条消息要几十秒，保持屏幕常亮，避免息屏触发 onPause 停掉收音
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // targetSdk 36 在 Android 15+ 强制 edge-to-edge，统一关闭系统默认适配并自行处理 insets
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_main)
+        setupSystemBars()
 
         bindViews()
         setupProfileChips()
@@ -172,6 +181,64 @@ class MainActivity : AppCompatActivity() {
         } else {
             micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
+    }
+
+    /**
+     * 处理状态栏 / 挖孔屏 / 底部导航栏 / 软键盘区域的避让：
+     * 根布局 padding 在原有基础值上叠加 systemBars + displayCutout + ime insets，
+     * 并让状态栏、导航栏图标颜色跟随日/夜间主题。
+     */
+    private fun setupSystemBars() {
+        @Suppress("DEPRECATION")
+        window.statusBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            @Suppress("DEPRECATION")
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = Color.TRANSPARENT
+        } else {
+            // API 24-25 不支持深色导航栏图标，保留深色底避免图标看不清
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = Color.parseColor("#1A1F24")
+        }
+
+        val root = findViewById<View>(R.id.root)
+        val baseLeft = root.paddingLeft
+        val baseTop = root.paddingTop
+        val baseRight = root.paddingRight
+        val baseBottom = root.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or
+                    WindowInsetsCompat.Type.displayCutout() or
+                    WindowInsetsCompat.Type.ime()
+            )
+            view.setPadding(
+                baseLeft + bars.left,
+                baseTop + bars.top,
+                baseRight + bars.right,
+                baseBottom + bars.bottom,
+            )
+            WindowInsetsCompat.CONSUMED
+        }
+
+        val nightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        val lightIcons = nightMode != Configuration.UI_MODE_NIGHT_YES
+        val controller = WindowCompat.getInsetsController(window, root)
+        controller.isAppearanceLightStatusBars = lightIcons
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            controller.isAppearanceLightNavigationBars = lightIcons
+        }
+        ViewCompat.requestApplyInsets(root)
     }
 
     private fun bindViews() {
