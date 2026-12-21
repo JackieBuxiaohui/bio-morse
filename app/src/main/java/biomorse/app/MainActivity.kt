@@ -75,7 +75,7 @@ class MainActivity : AppCompatActivity() {
         private const val TAG = "BioMorse"
         private const val SAMPLE_RATE = 16000
         /** 监听强度条满量程 RMS（0.20 已覆盖 0.5–2m 正常叫声；超过按满格显示）。 */
-        private const val SIGNAL_FULL_SCALE_RMS = 0.20
+        private const val SIGNAL_FULL_SCALE_RMS = 0.12
     }
 
     private val encoder = MixedTextEncoder()

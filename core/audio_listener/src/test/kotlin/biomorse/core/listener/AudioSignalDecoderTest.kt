@@ -21,6 +21,7 @@ class AudioSignalDecoderTest {
     private fun simulate(
         plan: TransmissionPlan,
         trailingSilenceMs: Long = timing.finalizeSilenceMs + 300,
+        amplitude: Double = 0.35,
     ): List<ListenerEvent> {
         val decoder = AudioSignalDecoder(config)
         val voicedRanges = ArrayList<LongRange>()
@@ -37,7 +38,7 @@ class AudioSignalDecoderTest {
         while (t <= maxT) {
             val center = t + step / 2
             val voiced = voicedRanges.any { center in it }
-            val rms = if (voiced) 0.35 else 0.002
+            val rms = if (voiced) amplitude else 0.001
             events += decoder.onFrame(t, rms)
             t += step
         }
@@ -63,6 +64,15 @@ class AudioSignalDecoderTest {
         assertEquals(1, messages.size)
         assertEquals(listOf("0"), messages[0].symbols)
         assertEquals(1, events.filterIsInstance<ListenerEvent.SignalDetected>().size)
+    }
+
+    @Test
+    fun decodesLowLevelSignalAround60Cm() {
+        // 60cm、70–80% 音量时实测峰值约 0.015–0.025，默认门限 0.008 应能完整解出
+        val plan = TransmissionPlanner.plan(listOf(listOf("H", "A")), timing)
+        val events = simulate(plan, amplitude = 0.018)
+        val message = events.filterIsInstance<ListenerEvent.MessageFinalized>().single()
+        assertEquals(listOf("H", "A"), message.symbols)
     }
 
     @Test

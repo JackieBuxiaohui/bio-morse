@@ -9,8 +9,12 @@ import biomorse.core.scheduler.MorseTiming
  * 取中点 330ms 作为「同一个摩斯码」与「换下一个摩斯码」的分界。
  */
 data class ListenerConfig(
-    /** 归一化 RMS 超过该值视为有声（安静室内 0.5–2m 的实测经验值，可按环境调）。 */
-    val threshold: Double = 0.03,
+    /**
+     * 归一化 RMS 超过该值视为有声。
+     * 安静室内收音底噪约 0.000–0.002，手机音量 70–80%、相距 60cm 时 700Hz 提示音约 0.015–0.025，
+     * 因此取 0.008（约比 60cm 信号低 6–10dB），既覆盖 60cm 又不至于被底噪误触发。
+     */
+    val threshold: Double = 0.008,
     /** 短于该时长的脉冲视为噪声丢弃。 */
     val minBurstMs: Long = 40L,
     /** 长于该时长的连续有声视为环境噪声丢弃。 */
