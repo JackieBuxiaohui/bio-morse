@@ -999,6 +999,12 @@ class MainActivity : AppCompatActivity() {
             textSize = 15f
             setTextColor(mainColor)
             maxWidth = dp(250)
+            // 必须显式 WRAP_CONTENT：vertical LinearLayout 默认子 View 宽度是 MATCH_PARENT，
+            // 在宽高都是 WRAP_CONTENT 的气泡里会导致测量异常（重发按钮出现后气泡缩窄、文字被裁掉）。
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            )
         }
         val meta = TextView(this).apply {
             text = metaText
@@ -1010,6 +1016,10 @@ class MainActivity : AppCompatActivity() {
             alpha = if (outgoing) 0.85f else 0.95f
             maxWidth = dp(250)
             setPadding(0, dp(2), 0, 0)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            )
         }
         bubble.addView(main)
         bubble.addView(meta)
