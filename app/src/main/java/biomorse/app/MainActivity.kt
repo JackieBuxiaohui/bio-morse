@@ -3,6 +3,7 @@ package biomorse.app
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
@@ -28,6 +29,7 @@ import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
@@ -72,11 +74,14 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val TAG = "BioMorse"
         private const val SAMPLE_RATE = 16000
+        /** 监听强度条满量程 RMS（0.20 已覆盖 0.5–2m 正常叫声；超过按满格显示）。 */
+        private const val SIGNAL_FULL_SCALE_RMS = 0.20
     }
 
     private val encoder = ChineseTelegraphEncoder()
     private val timing = MorseTiming.DEFAULT
-    private val decoder = AudioSignalDecoder(ListenerConfig.fromTiming(timing))
+    private val listenerConfig = ListenerConfig.fromTiming(timing)
+    private val decoder = AudioSignalDecoder(listenerConfig)
     private val channel = ChannelStateMachine()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val trackBuilder = PcmTrackBuilder(SAMPLE_RATE)
@@ -93,7 +98,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var soundChipGroup: LinearLayout
     private lateinit var messageScroll: ScrollView
     private lateinit var messageContainer: LinearLayout
+    private lateinit var signalLabel: TextView
+    private lateinit var levelBarContainer: FrameLayout
     private lateinit var levelBar: ProgressBar
+    private lateinit var thresholdMarker: View
     private lateinit var morseText: TextView
     private lateinit var inputEdit: EditText
     private lateinit var sendButton: Button
@@ -109,6 +117,7 @@ class MainActivity : AppCompatActivity() {
     private val clipCache = mutableMapOf<String, PcmClip>()
 
     private var micRunning = false
+    private var lastMicRms = 0.0
     private var previewing = false
     private var isForeground = false
     private var firstResume = true
@@ -159,6 +168,7 @@ class MainActivity : AppCompatActivity() {
         setupSystemBars()
 
         bindViews()
+        setupSignalPanel()
         setupProfileChips()
         setupPlaceholder()
         setupInput()
@@ -251,7 +261,10 @@ class MainActivity : AppCompatActivity() {
         soundChipGroup = findViewById(R.id.soundChipGroup)
         messageScroll = findViewById(R.id.messageScroll)
         messageContainer = findViewById(R.id.messageContainer)
+        signalLabel = findViewById(R.id.signalLabel)
+        levelBarContainer = findViewById(R.id.levelBarContainer)
         levelBar = findViewById(R.id.levelBar)
+        thresholdMarker = findViewById(R.id.thresholdMarker)
         morseText = findViewById(R.id.morseText)
         inputEdit = findViewById(R.id.inputEdit)
         sendButton = findViewById(R.id.sendButton)
@@ -259,6 +272,67 @@ class MainActivity : AppCompatActivity() {
         debugPanel = findViewById(R.id.debugPanel)
         debugScroll = findViewById(R.id.debugScroll)
         debugText = findViewById(R.id.debugText)
+    }
+
+    private fun setupSignalPanel() {
+        resetMicSignalUi()
+        levelBarContainer.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            positionThresholdMarker()
+        }
+        levelBarContainer.post { positionThresholdMarker() }
+    }
+
+    /** 把黄色刻度线放到解码器门限对应的位置（门限 / 满量程）。 */
+    private fun positionThresholdMarker() {
+        val width = levelBarContainer.width
+        if (width <= 0) return
+        val markerWidth = thresholdMarker.width.takeIf { it > 0 } ?: dp(2)
+        val fraction = (listenerConfig.threshold / SIGNAL_FULL_SCALE_RMS)
+            .toFloat().coerceIn(0f, 1f)
+        thresholdMarker.translationX = (width - markerWidth) * fraction
+    }
+
+    private fun signalToProgress(rms: Double): Int =
+        ((rms / SIGNAL_FULL_SCALE_RMS) * 100.0).roundToInt().coerceIn(0, 100)
+
+    /** 监听中：刷新强度条、数值、是否达到解码门限。 */
+    private fun updateMicSignalUi(rms: Double) {
+        lastMicRms = rms
+        val decodable = rms >= listenerConfig.threshold
+        levelBar.progress = signalToProgress(rms)
+        levelBar.progressTintList = ColorStateList.valueOf(
+            color(if (decodable) R.color.status_listening else R.color.status_idle)
+        )
+        thresholdMarker.visibility = View.VISIBLE
+        signalLabel.setTextColor(color(if (decodable) R.color.status_listening else R.color.text_secondary))
+        signalLabel.text = getString(
+            R.string.signal_reading,
+            rms,
+            listenerConfig.threshold,
+            getString(if (decodable) R.string.signal_ok else R.string.signal_low),
+        )
+    }
+
+    /** 未在收音/不在监听状态时的强度条复位。 */
+    private fun resetMicSignalUi() {
+        lastMicRms = 0.0
+        levelBar.progress = 0
+        levelBar.progressTintList = ColorStateList.valueOf(color(R.color.accent))
+        thresholdMarker.visibility = View.VISIBLE
+        signalLabel.setTextColor(color(R.color.text_secondary))
+        signalLabel.text = getString(
+            if (micRunning) R.string.signal_idle else R.string.signal_no_mic,
+            listenerConfig.threshold,
+        )
+    }
+
+    /** 发送/试听时强度条改为显示播放进度，隐藏门限刻度。 */
+    private fun showPlaybackProgress(percent: Int, label: String) {
+        levelBar.progress = percent.coerceIn(0, 100)
+        levelBar.progressTintList = ColorStateList.valueOf(color(R.color.accent))
+        thresholdMarker.visibility = View.INVISIBLE
+        signalLabel.setTextColor(color(R.color.text_secondary))
+        signalLabel.text = label
     }
 
     private fun setupProfileChips() {
@@ -437,6 +511,16 @@ class MainActivity : AppCompatActivity() {
         }
         statusText.text = label
         environmentText.text = env
+
+        if (!previewing) {
+            when (state) {
+                ChannelState.BOOT, ChannelState.ERROR,
+                ChannelState.LISTENING, ChannelState.DECODING -> {
+                    if (!micRunning) resetMicSignalUi()
+                }
+                ChannelState.SENDING, ChannelState.FINISHING -> Unit
+            }
+        }
     }
 
     // ---------------- 权限与生命周期 ----------------
@@ -520,7 +604,7 @@ class MainActivity : AppCompatActivity() {
         if (previewing) {
             previewing = false
             transmitter.stop()
-            levelBar.progress = 0
+            resetMicSignalUi()
             morseText.text = getString(R.string.morse_idle)
         }
         when (channel.state) {
@@ -554,6 +638,7 @@ class MainActivity : AppCompatActivity() {
         if (micRunning) return
         micRunning = true
         decoder.reset()
+        resetMicSignalUi()
         log("开始收音 (${SAMPLE_RATE}Hz)")
         micListener.start()
     }
@@ -565,12 +650,12 @@ class MainActivity : AppCompatActivity() {
             log("停止收音")
         }
         decoder.reset()
-        levelBar.progress = 0
+        resetMicSignalUi()
     }
 
     private fun onMicFrame(timestampMs: Long, rms: Double) {
         if (channel.state != ChannelState.LISTENING && channel.state != ChannelState.DECODING) return
-        levelBar.progress = (rms * 350.0).toInt().coerceIn(0, 100)
+        updateMicSignalUi(rms)
         val events = decoder.onFrame(timestampMs, rms)
         if (events.isNotEmpty()) {
             handleDecoderEvents(events)
@@ -694,7 +779,7 @@ class MainActivity : AppCompatActivity() {
         receivingBubble = null
         resetReceiveBuffer()
         morseText.text = getString(R.string.morse_idle)
-        levelBar.progress = 0
+        resetMicSignalUi()
         channel.onMessageFinalized()
         applyState()
     }
@@ -725,20 +810,21 @@ class MainActivity : AppCompatActivity() {
         val clip = clipFor(profile)
         val plan = TransmissionPlanner.previewPlan(timing)
         val pcm = trackBuilder.build(plan, clip, timing)
+        showPlaybackProgress(0, getString(R.string.signal_preview, 0))
         log("试听 ${profile.id}")
         morseText.text = "试听 ${profile.chipLabel}：.  -"
         transmitter.play(
             pcm = pcm,
             onProgress = { fraction ->
                 if (previewing) {
-                    val elapsed = (plan.soundEndMs * fraction).toLong()
-                    levelBar.progress = if (plan.isBurstingAt(elapsed)) 85 else 0
+                    val percent = (fraction * 100).toInt().coerceIn(0, 100)
+                    showPlaybackProgress(percent, getString(R.string.signal_preview, percent))
                 }
             },
             onFinished = {
                 if (previewing) {
                     previewing = false
-                    levelBar.progress = 0
+                    resetMicSignalUi()
                     morseText.text = getString(R.string.morse_idle)
                     if (channel.state == ChannelState.LISTENING) startMicIfNeeded()
                     applyState()
@@ -747,7 +833,7 @@ class MainActivity : AppCompatActivity() {
             onError = { t ->
                 if (previewing) {
                     previewing = false
-                    levelBar.progress = 0
+                    resetMicSignalUi()
                     log("试听失败: ${t.message}")
                     if (channel.state == ChannelState.LISTENING) startMicIfNeeded()
                     applyState()
@@ -815,7 +901,7 @@ class MainActivity : AppCompatActivity() {
         }
         lastSendElementKey = null
         lastSendPercent = -1
-        levelBar.progress = 0
+        showPlaybackProgress(0, getString(R.string.signal_sending, 0))
 
         log("开始发送 [${profile.id}] \"$text\" 电码=$telegraph 时长=${plan.soundEndMs}ms")
         applyState()
@@ -838,13 +924,13 @@ class MainActivity : AppCompatActivity() {
         if (channel.state != ChannelState.SENDING) return
         val elapsed = (plan.soundEndMs * fraction).toLong()
         val percent = (fraction * 100).toInt().coerceIn(0, 100)
-        levelBar.progress = if (plan.isBurstingAt(elapsed)) 85 else 0
 
         val element = plan.elementAt(elapsed)
         val key = element?.let { "${it.startMs}:${it.elementIndex}" }
         if (key != lastSendElementKey || percent != lastSendPercent) {
             lastSendElementKey = key
             lastSendPercent = percent
+            showPlaybackProgress(percent, getString(R.string.signal_sending, percent))
             if (element != null) {
                 renderHighlightedCode("发", element.code, element.elementIndex)
             }
@@ -857,7 +943,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleSendFinished(telegraph: String) {
         if (channel.state != ChannelState.SENDING) return
-        levelBar.progress = 0
+        showPlaybackProgress(100, getString(R.string.signal_finishing))
         sendingBubble?.meta?.text =
             "${getString(R.string.sent_status)} · 电码 $telegraph"
         sendingBubble?.resend?.visibility = View.VISIBLE
@@ -883,7 +969,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleSendError(t: Throwable) {
         log("播放失败: ${t.message}")
-        levelBar.progress = 0
+        resetMicSignalUi()
         transmitter.stop()
         sendingBubble?.let { refs ->
             refs.bubble.background = GradientDrawable().apply {

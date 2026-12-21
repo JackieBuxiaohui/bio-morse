@@ -19,6 +19,14 @@
     <string name="open_settings">去设置</string>
     <string name="counter_format">%1$d / 15</string>
     <string name="morse_idle">—</string>
+    <string name="signal_idle">等待信号 · 可解析门限 ≥ %1$.3f（黄线）</string>
+    <string name="signal_no_mic">未收音 · 可解析门限 ≥ %1$.3f（黄线）</string>
+    <string name="signal_reading">信号强度 %1$.3f · 门限 %2$.3f · %3$s</string>
+    <string name="signal_ok">可解析</string>
+    <string name="signal_low">低于门限</string>
+    <string name="signal_sending">发送进度 %1$d%%</string>
+    <string name="signal_finishing">发送完成 · 收尾静音</string>
+    <string name="signal_preview">试听进度 %1$d%%</string>
     <string name="message_placeholder">还没有消息。A 机输入文字点发送，B 机就能听到动物叫并解码。</string>
     <string name="receiving_placeholder">解码中…</string>
     <string name="received_status">已接收</string>

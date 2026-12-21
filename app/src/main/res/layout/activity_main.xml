@@ -143,21 +143,45 @@
         android:paddingEnd="12dp"
         android:paddingBottom="8dp">
 
-        <ProgressBar
-            android:id="@+id/levelBar"
-            style="?android:attr/progressBarStyleHorizontal"
+        <TextView
+            android:id="@+id/signalLabel"
             android:layout_width="match_parent"
-            android:layout_height="6dp"
-            android:max="100"
-            android:progress="0"
-            android:progressBackgroundTint="@color/divider"
-            android:progressTint="@color/accent" />
+            android:layout_height="wrap_content"
+            android:text="@string/morse_idle"
+            android:textColor="@color/text_secondary"
+            android:textSize="11sp" />
+
+        <FrameLayout
+            android:id="@+id/levelBarContainer"
+            android:layout_width="match_parent"
+            android:layout_height="16dp"
+            android:layout_marginTop="4dp">
+
+            <ProgressBar
+                android:id="@+id/levelBar"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="6dp"
+                android:layout_gravity="center_vertical"
+                android:max="100"
+                android:progress="0"
+                android:progressBackgroundTint="@color/divider"
+                android:progressTint="@color/accent" />
+
+            <!-- 可解析门限刻度：位置由代码按 threshold / 满量程计算 -->
+            <View
+                android:id="@+id/thresholdMarker"
+                android:layout_width="2dp"
+                android:layout_height="16dp"
+                android:layout_gravity="start|center_vertical"
+                android:background="@color/warn" />
+        </FrameLayout>
 
         <TextView
             android:id="@+id/morseText"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="4dp"
             android:fontFamily="monospace"
             android:singleLine="true"
             android:ellipsize="start"

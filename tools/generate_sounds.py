@@ -118,13 +118,13 @@ def check_rms(name: str, samples: list[float]) -> list[float]:
 
 
 def test_tone() -> list[float]:
-    """880Hz short beep used to verify the whole audio/protocol pipeline first."""
+    """经典摩斯侧音：700Hz 短音（带一点二次谐波，手机小扬声器更清晰）。"""
     dur = BURST_MS / 1000.0
     fade = 0.008
     out = []
     for i in range(TARGET_N):
         t = i / SAMPLE_RATE
-        s = 0.75 * math.sin(2.0 * math.pi * 880.0 * t) + 0.18 * math.sin(2.0 * math.pi * 1760.0 * t)
+        s = 0.82 * math.sin(2.0 * math.pi * 700.0 * t) + 0.12 * math.sin(2.0 * math.pi * 1400.0 * t)
         if t < fade:
             env = t / fade
         elif t > dur - fade:
