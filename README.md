@@ -81,7 +81,7 @@ bio-morse/
 
 ## 🛠 当前实现
 
-- `core/morse_codec`：中文标准电码（7077 字离线表）、国际摩斯码、`encodeGroups`
+- `core/morse_codec`：中文标准电码（7077 字离线表）、国际摩斯码、`encodeGroups`；`MixedTextEncoder` 支持中文 + 英文字母 A–Z 混合（数字暂按 4 位中文电码解析）
 - `core/audio_scheduler`：`MorseTiming` / `TransmissionPlanner`，把汉字电码编排成点划时间轴
 - `core/audio_listener`：`AudioSignalDecoder`，RMS 帧 → 单声/划 → 摩斯码 → 整句定稿
 - `core/channel`：半双工 `ChannelStateMachine`（BOOT / LISTENING / DECODING / SENDING / FINISHING / ERROR）

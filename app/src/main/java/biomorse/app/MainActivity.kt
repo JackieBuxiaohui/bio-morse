@@ -54,7 +54,7 @@ import biomorse.core.listener.AudioSignalDecoder
 import biomorse.core.listener.ListenerConfig
 import biomorse.core.listener.ListenerEvent
 import biomorse.core.morse.CharEncoder
-import biomorse.core.morse.ChineseTelegraphEncoder
+import biomorse.core.morse.MixedTextEncoder
 import biomorse.core.scheduler.MorseTiming
 import biomorse.core.scheduler.TransmissionPlan
 import biomorse.core.scheduler.TransmissionPlanner
@@ -78,7 +78,7 @@ class MainActivity : AppCompatActivity() {
         private const val SIGNAL_FULL_SCALE_RMS = 0.20
     }
 
-    private val encoder = ChineseTelegraphEncoder()
+    private val encoder = MixedTextEncoder()
     private val timing = MorseTiming.DEFAULT
     private val listenerConfig = ListenerConfig.fromTiming(timing)
     private val decoder = AudioSignalDecoder(listenerConfig)
@@ -316,6 +316,7 @@ class MainActivity : AppCompatActivity() {
     /** 未在收音/不在监听状态时的强度条复位。 */
     private fun resetMicSignalUi() {
         lastMicRms = 0.0
+        levelBarContainer.visibility = View.VISIBLE
         levelBar.progress = 0
         levelBar.progressTintList = ColorStateList.valueOf(color(R.color.accent))
         thresholdMarker.visibility = View.VISIBLE
@@ -326,11 +327,12 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    /** 发送/试听时强度条改为显示播放进度，隐藏门限刻度。 */
-    private fun showPlaybackProgress(percent: Int, label: String) {
-        levelBar.progress = percent.coerceIn(0, 100)
-        levelBar.progressTintList = ColorStateList.valueOf(color(R.color.accent))
-        thresholdMarker.visibility = View.INVISIBLE
+    /**
+     * 发送/试听时麦克风关闭，强度条没有接收信号可显示；
+     * 进度已经在消息气泡/摩斯高亮里，所以这里直接收起强度条，避免重复。
+     */
+    private fun showMicMuted(label: String) {
+        levelBarContainer.visibility = View.GONE
         signalLabel.setTextColor(color(R.color.text_secondary))
         signalLabel.text = label
     }
@@ -389,7 +391,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupInput() {
         inputEdit.filters = arrayOf(
-            InputFilter.LengthFilter(ChineseTelegraphEncoder.MAX_CHINESE_MESSAGE_CHARS)
+            InputFilter.LengthFilter(MixedTextEncoder.MAX_MESSAGE_CHARS)
         )
         inputEdit.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -399,7 +401,7 @@ class MainActivity : AppCompatActivity() {
                 if (channel.state == ChannelState.LISTENING && !previewing) {
                     val text = inputEdit.text.toString().trim()
                     sendButton.isEnabled = text.isNotEmpty() &&
-                        ChineseTelegraphEncoder.isWithinLimit(text)
+                        MixedTextEncoder.isWithinLimit(text)
                 }
             }
         })
@@ -446,7 +448,7 @@ class MainActivity : AppCompatActivity() {
         inputEdit.isEnabled = canInteract
         val text = inputEdit.text.toString().trim()
         sendButton.isEnabled = canInteract && text.isNotEmpty() &&
-            ChineseTelegraphEncoder.isWithinLimit(text)
+            MixedTextEncoder.isWithinLimit(text)
         chips.forEach {
             it.isEnabled = canInteract
             it.isClickable = canInteract
@@ -810,17 +812,12 @@ class MainActivity : AppCompatActivity() {
         val clip = clipFor(profile)
         val plan = TransmissionPlanner.previewPlan(timing)
         val pcm = trackBuilder.build(plan, clip, timing)
-        showPlaybackProgress(0, getString(R.string.signal_preview, 0))
+        showMicMuted(getString(R.string.signal_preview_muted))
         log("试听 ${profile.id}")
         morseText.text = "试听 ${profile.chipLabel}：.  -"
         transmitter.play(
             pcm = pcm,
-            onProgress = { fraction ->
-                if (previewing) {
-                    val percent = (fraction * 100).toInt().coerceIn(0, 100)
-                    showPlaybackProgress(percent, getString(R.string.signal_preview, percent))
-                }
-            },
+            onProgress = { },
             onFinished = {
                 if (previewing) {
                     previewing = false
@@ -861,7 +858,7 @@ class MainActivity : AppCompatActivity() {
         if (channel.state != ChannelState.LISTENING || previewing) return
         val text = (textOverride ?: inputEdit.text.toString()).trim()
         if (text.isEmpty()) return
-        if (!ChineseTelegraphEncoder.isWithinLimit(text)) {
+        if (!MixedTextEncoder.isWithinLimit(text)) {
             Toast.makeText(this, R.string.limit_exceeded, Toast.LENGTH_SHORT).show()
             return
         }
@@ -901,7 +898,7 @@ class MainActivity : AppCompatActivity() {
         }
         lastSendElementKey = null
         lastSendPercent = -1
-        showPlaybackProgress(0, getString(R.string.signal_sending, 0))
+        showMicMuted(getString(R.string.signal_sending_muted))
 
         log("开始发送 [${profile.id}] \"$text\" 电码=$telegraph 时长=${plan.soundEndMs}ms")
         applyState()
@@ -930,7 +927,6 @@ class MainActivity : AppCompatActivity() {
         if (key != lastSendElementKey || percent != lastSendPercent) {
             lastSendElementKey = key
             lastSendPercent = percent
-            showPlaybackProgress(percent, getString(R.string.signal_sending, percent))
             if (element != null) {
                 renderHighlightedCode("发", element.code, element.elementIndex)
             }
@@ -943,7 +939,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleSendFinished(telegraph: String) {
         if (channel.state != ChannelState.SENDING) return
-        showPlaybackProgress(100, getString(R.string.signal_finishing))
+        showMicMuted(getString(R.string.signal_finishing))
         sendingBubble?.meta?.text =
             "${getString(R.string.sent_status)} · 电码 $telegraph"
         sendingBubble?.resend?.visibility = View.VISIBLE

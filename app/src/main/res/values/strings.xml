@@ -12,7 +12,7 @@
     <string name="env_hint">建议安静室内 · 距离 0.5–2 m · 媒体音量调高</string>
     <string name="env_hint_permission">需要录音权限才能监听对方叫声</string>
     <string name="env_hint_error">点击右侧按钮重试，或检查系统麦克风权限</string>
-    <string name="input_hint">输入中文（最多 15 字）</string>
+    <string name="input_hint">输入中文 / 英文字母（最多 15 字）</string>
     <string name="send">发送</string>
     <string name="retry">重试</string>
     <string name="grant_permission">授予权限</string>
@@ -24,9 +24,9 @@
     <string name="signal_reading">信号强度 %1$.3f · 门限 %2$.3f · %3$s</string>
     <string name="signal_ok">可解析</string>
     <string name="signal_low">低于门限</string>
-    <string name="signal_sending">发送进度 %1$d%%</string>
-    <string name="signal_finishing">发送完成 · 收尾静音</string>
-    <string name="signal_preview">试听进度 %1$d%%</string>
+    <string name="signal_sending_muted">发送中 · 麦克风已关闭（进度见消息气泡）</string>
+    <string name="signal_finishing">发送完成 · 收尾静音（进度见消息气泡）</string>
+    <string name="signal_preview_muted">试听中 · 麦克风已关闭</string>
     <string name="message_placeholder">还没有消息。A 机输入文字点发送，B 机就能听到动物叫并解码。</string>
     <string name="receiving_placeholder">解码中…</string>
     <string name="received_status">已接收</string>
