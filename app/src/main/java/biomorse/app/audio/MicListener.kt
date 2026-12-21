@@ -37,17 +37,29 @@ class MicListener(
                 )
                 if (minBuf <= 0) throw IllegalStateException("设备不支持 ${sampleRate}Hz 录音")
 
-                val rec = AudioRecord(
+                // 优先 VOICE_RECOGNITION：多数机型关闭 AGC/降噪，短促提示音电平更稳定；
+                // 不支持时回退普通 MIC。
+                val bufBytes = maxOf(minBuf * 2, sampleRate / 5 * 2)
+                var rec: AudioRecord? = null
+                for (source in intArrayOf(
+                    MediaRecorder.AudioSource.VOICE_RECOGNITION,
                     MediaRecorder.AudioSource.MIC,
-                    sampleRate,
-                    AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT,
-                    maxOf(minBuf * 2, sampleRate / 5 * 2),
-                )
-                record = rec
-                if (rec.state != AudioRecord.STATE_INITIALIZED) {
-                    throw IllegalStateException("麦克风初始化失败")
+                )) {
+                    val candidate = AudioRecord(
+                        source,
+                        sampleRate,
+                        AudioFormat.CHANNEL_IN_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT,
+                        bufBytes,
+                    )
+                    if (candidate.state == AudioRecord.STATE_INITIALIZED) {
+                        rec = candidate
+                        break
+                    }
+                    candidate.release()
                 }
+                if (rec == null) throw IllegalStateException("麦克风初始化失败")
+                record = rec
                 rec.startRecording()
                 if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
                     throw IllegalStateException("麦克风启动失败")

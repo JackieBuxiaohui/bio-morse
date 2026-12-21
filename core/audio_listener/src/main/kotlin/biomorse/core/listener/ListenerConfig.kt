@@ -15,8 +15,13 @@ data class ListenerConfig(
     val minBurstMs: Long = 40L,
     /** 长于该时长的连续有声视为环境噪声丢弃。 */
     val maxBurstMs: Long = 500L,
-    /** 单次连续有声超过该时长时，直接判为划（兼容两声被混响粘连的情况）。 */
-    val longBurstDashMinMs: Long = 280L,
+    /** 单次连续有声超过该时长时，直接判为划（两声被混响粘连成一段时兜底）。 */
+    val longBurstDashMinMs: Long = 200L,
+    /**
+     * 发声期间的回落门限系数：rms 低于 peakRms * 该系数（且不低于 threshold）就视为声音开始回落。
+     * 用来把「划」内部被混响/AGC 抬高的 100ms 间隔重新切开，默认 0.30。
+     */
+    val releaseRatio: Double = 0.30,
     /** 帧步长（与 Android 侧 20ms 一帧的采样块对应）。 */
     val frameMs: Long = 20L,
     /** 低于阈值后需要持续这么久才判定一声结束（防抖）。 */

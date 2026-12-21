@@ -49,7 +49,15 @@ class AudioSignalDecoder(
     fun onFrame(timestampMs: Long, rms: Double): List<ListenerEvent> {
         val out = ArrayList<ListenerEvent>()
 
-        if (rms >= config.threshold) {
+        // 迟滞门限：尚未触发时用固定 threshold；触发后要求 rms 维持在 peak * releaseRatio 以上，
+        // 这样两声之间被混响/AGC 抬起来的间隔也能被判为断开，而不是粘成一整段。
+        val onThreshold = if (active) {
+            maxOf(config.threshold, peakRms * config.releaseRatio)
+        } else {
+            config.threshold
+        }
+
+        if (rms >= onThreshold) {
             if (!active) {
                 active = true
                 burstStartMs = timestampMs

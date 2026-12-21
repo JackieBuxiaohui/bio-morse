@@ -166,6 +166,52 @@ class AudioSignalDecoderTest {
     }
 
     @Test
+    fun mergedDashAround240msIsStillDash() {
+        val decoder = AudioSignalDecoder(config)
+        val events = ArrayList<ListenerEvent>()
+        for (t in 0L until 240L step 20L) events += decoder.onFrame(t, 0.3)
+        for (t in 240L..2500L step 20L) events += decoder.onFrame(t, 0.001)
+
+        val elements = events.filterIsInstance<ListenerEvent.ElementEmitted>()
+        assertEquals(1, elements.size)
+        assertEquals('-', elements[0].element)
+    }
+
+    @Test
+    fun singleBurstAround160msIsStillDot() {
+        val decoder = AudioSignalDecoder(config)
+        val events = ArrayList<ListenerEvent>()
+        for (t in 0L until 160L step 20L) events += decoder.onFrame(t, 0.3)
+        for (t in 160L..2500L step 20L) events += decoder.onFrame(t, 0.001)
+
+        val elements = events.filterIsInstance<ListenerEvent.ElementEmitted>()
+        assertEquals(1, elements.size)
+        assertEquals('.', elements[0].element)
+    }
+
+    @Test
+    fun echoRaisedGapIsSplitByReleaseRatio() {
+        val decoder = AudioSignalDecoder(config)
+        val events = ArrayList<ListenerEvent>()
+        fun feed(range: LongRange, rms: Double) {
+            var t = range.first
+            while (t <= range.last) {
+                events += decoder.onFrame(t, rms)
+                t += 20L
+            }
+        }
+        // 第一声 0-100ms 峰值 0.4；间隔 120-200ms 被混响抬到 0.08（高于绝对门限 0.03 但低于 0.4*0.30=0.12）；第二声 220-320ms
+        feed(0L..80L, 0.4)
+        feed(100L..200L, 0.08)
+        feed(220L..300L, 0.4)
+        feed(320L..2500L, 0.001)
+
+        val elements = events.filterIsInstance<ListenerEvent.ElementEmitted>()
+        assertEquals(1, elements.size)
+        assertEquals('-', elements[0].element)
+    }
+
+    @Test
     fun resetClearsPartialState() {
         val decoder = AudioSignalDecoder(config)
         decoder.onFrame(0, 0.4)
