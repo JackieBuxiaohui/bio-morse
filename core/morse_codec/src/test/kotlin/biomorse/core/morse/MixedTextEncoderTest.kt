@@ -52,6 +52,18 @@ class MixedTextEncoderTest {
     }
 
     @Test
+    fun preservesSpacesAsWordSeparator() {
+        assertEquals(
+            listOf("E", "A", "T", "/", "S", "H", "I", "T", "/", "=", "L", "W", "C"),
+            encoder.encode("eat shit 么"),
+        )
+        assertEquals("EAT SHIT 么", encoder.decode(encoder.encode("eat shit 么")))
+        assertEquals("A  B", encoder.decode(encoder.encode("a  b")))
+        assertEquals("你 好", encoder.decode(encoder.encode("你 好")))
+        assertEquals("EAT SHIT", encoder.decodePartial(encoder.encode("eat shit")))
+    }
+
+    @Test
     fun decodesLegacyFourDigitTelegraphStream() {
         assertEquals("你", encoder.decode(listOf("0", "1", "3", "2")))
         assertEquals("你好", encoder.decode(listOf("0", "1", "3", "2", "1", "1", "7", "0")))

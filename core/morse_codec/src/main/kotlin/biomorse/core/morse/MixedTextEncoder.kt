@@ -5,6 +5,7 @@ package biomorse.core.morse
  * - 汉字 -> 先把 4 位标准中文电码当成 0–9999 的整数，再转成 3 位 A–Z（26 进制）字母；
  *   26³ = 17576 足以无损覆盖全部 4 位电码，一个汉字的摩斯元素从 20 个降到约 7–9 个；
  * - 英文字母 A–Z（不区分大小写）-> 单个国际摩斯字母；
+ * - 空白 -> 单个 [WORD_SEPARATOR]（摩斯 `/`，即 `-..-.`），接收侧还原成一个空格；
  * - 汉字串前后用模式标记 [MODE_MARKER]（摩斯 `-...-`，即 `=` / 业余无线电 BT 分隔符）包裹，
  *   接收侧只有看到起始标记后才按「每 3 个字母 = 1 个汉字」解析，因此可以和英文正文共存；
  * - 兼容旧版 4 位数字中文电码的解码；
@@ -25,10 +26,15 @@ class MixedTextEncoder(
      */
     fun encodeGroups(plain: String): List<List<String>> {
         val groups = ArrayList<List<String>>()
-        val chars = plain.filter { !it.isWhitespace() }
+        val chars = plain
         var i = 0
         while (i < chars.length) {
             val ch = chars[i]
+            if (ch.isWhitespace()) {
+                groups += listOf(WORD_SEPARATOR)
+                i++
+                continue
+            }
             val upper = ch.uppercaseChar()
             if (upper in 'A'..'Z') {
                 groups += listOf(upper.toString())
@@ -64,6 +70,7 @@ class MixedTextEncoder(
      *
      * - 处于中文模式时，每 3 个字母还原成一个汉字，不足 3 个字母记 "?"；
      * - 中文模式外，字母 A–Z 直接输出；
+     * - [WORD_SEPARATOR]（`/`）还原成空格；
      * - 兼容旧版：中文模式外，连续数字每 4 位一组反查中文电码；
      * - 其他符号记 "?"。
      */
@@ -120,6 +127,16 @@ class MixedTextEncoder(
                     chineseMode = true
                     letters.setLength(0)
                 }
+                continue
+            }
+            if (symbol == WORD_SEPARATOR) {
+                if (chineseMode) {
+                    flushLetters()
+                    chineseMode = false
+                } else {
+                    flushDigits()
+                }
+                result.append(' ')
                 continue
             }
             if (chineseMode) {
@@ -204,6 +221,9 @@ class MixedTextEncoder(
 
         /** 中文模式起止标记；摩斯码为 `-...-`（国际标点 `=`，业余无线电常作 BT 分隔符）。 */
         const val MODE_MARKER: String = "="
+
+        /** 空白分隔符；摩斯码为 `-..-.`（国际标点 `/`，摩斯文本里常用来分隔单词）。 */
+        const val WORD_SEPARATOR: String = "/"
 
         /** 单条消息上限（字符数，空白不计）。 */
         const val MAX_MESSAGE_CHARS: Int = 15
