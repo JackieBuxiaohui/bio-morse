@@ -31,12 +31,12 @@
 | 划内部两声间隔 | 100 ms |
 | 同一摩斯码内点划间隔 | 200 ms |
 | 数字（摩斯字符）间隔 | 460 ms |
-| 汉字（四码组）间隔 | 1000 ms |
+| 汉字（中文码组）间隔 | 1000 ms |
 | 发送收尾静音（FINISHING） | 2150 ms |
 | 接收判定整句定稿的静音 | > 2000 ms |
 
 > 时序是玩具级别的，不是标准电报规范；一切以「识别不炸、画面不尬」为准。
-> 一个汉字 = 4 位电码 = 20 个点划，按当前节奏约 9–10 秒/字，适合拍短视频的「慢慢收报」仪式感。
+> 一个汉字 = 3 个字母中文码（4 位电码数值的 26 进制写法，外加一次 `=` 模式头），约 7–9 个摩斯元素，按当前节奏约 5–7 秒/字；「你好」从约 25 秒缩到约 11 秒。
 
 ## 🧩 架构（可插拔音效）
 
@@ -81,7 +81,7 @@ bio-morse/
 
 ## 🛠 当前实现
 
-- `core/morse_codec`：中文标准电码（7077 字离线表）、国际摩斯码、`encodeGroups`；`MixedTextEncoder` 支持中文 + 英文字母 A–Z 混合（数字暂按 4 位中文电码解析）
+- `core/morse_codec`：中文标准电码（7077 字离线表）、国际摩斯码、`encodeGroups`；`MixedTextEncoder` 支持中文（3 字母中文码 + `=` 模式头，兼容旧 4 位数字解码）+ 英文字母 A–Z 混合
 - `core/audio_scheduler`：`MorseTiming` / `TransmissionPlanner`，把汉字电码编排成点划时间轴
 - `core/audio_listener`：`AudioSignalDecoder`，RMS 帧 → 单声/划 → 摩斯码 → 整句定稿
 - `core/channel`：半双工 `ChannelStateMachine`（BOOT / LISTENING / DECODING / SENDING / FINISHING / ERROR）

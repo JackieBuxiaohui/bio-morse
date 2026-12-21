@@ -721,38 +721,7 @@ class MainActivity : AppCompatActivity() {
         receivedCodes.clear()
     }
 
-    private fun partialDecodedText(): String {
-        val sb = StringBuilder()
-        var i = 0
-        while (i < receivedSymbols.size) {
-            val s = receivedSymbols[i]
-            if (s == CharEncoder.PLACEHOLDER) {
-                sb.append('?')
-                i++
-                continue
-            }
-            if (s.length == 1 && s[0] in '0'..'9') {
-                var j = i
-                val digits = StringBuilder()
-                while (j < receivedSymbols.size &&
-                    receivedSymbols[j].length == 1 &&
-                    receivedSymbols[j][0] in '0'..'9'
-                ) {
-                    digits.append(receivedSymbols[j])
-                    j++
-                }
-                val completeLen = (digits.length / 4) * 4
-                if (completeLen > 0) {
-                    val complete = (0 until completeLen).map { digits[it].toString() }
-                    sb.append(encoder.decode(complete))
-                }
-                i = j
-            } else {
-                i++
-            }
-        }
-        return sb.toString()
-    }
+    private fun partialDecodedText(): String = encoder.decodePartial(receivedSymbols)
 
     private fun updateReceivingPartial() {
         val refs = receivingBubble ?: return
@@ -1109,22 +1078,59 @@ class MainActivity : AppCompatActivity() {
     private fun formatTelegraph(symbols: List<String>): String {
         val parts = ArrayList<String>()
         val digits = StringBuilder()
-        fun flush() {
+        val letters = StringBuilder()
+        var chineseMode = false
+
+        fun flushDigits() {
             if (digits.isNotEmpty()) {
                 parts += digits.toString()
                 digits.setLength(0)
             }
         }
+
+        fun flushLetters() {
+            if (letters.isEmpty()) return
+            var i = 0
+            while (i < letters.length) {
+                val end = minOf(i + MixedTextEncoder.CHINESE_CODE_LETTERS, letters.length)
+                parts += letters.substring(i, end)
+                i = end
+            }
+            letters.setLength(0)
+        }
+
         for (s in symbols) {
+            if (s == MixedTextEncoder.MODE_MARKER) {
+                if (chineseMode) {
+                    flushLetters()
+                    chineseMode = false
+                } else {
+                    flushDigits()
+                    chineseMode = true
+                    letters.setLength(0)
+                }
+                parts += s
+                continue
+            }
+            if (chineseMode) {
+                if (s.length == 1 && s[0] in 'A'..'Z') {
+                    letters.append(s[0])
+                } else {
+                    flushLetters()
+                    parts += s
+                }
+                continue
+            }
             if (s.length == 1 && s[0] in '0'..'9') {
-                digits.append(s)
-                if (digits.length == 4) flush()
+                digits.append(s[0])
+                if (digits.length == 4) flushDigits()
             } else {
-                flush()
+                flushDigits()
                 parts += s
             }
         }
-        flush()
+        flushDigits()
+        flushLetters()
         return parts.joinToString(" ")
     }
 
