@@ -23,6 +23,8 @@
     <string name="receiving_placeholder">解码中…</string>
     <string name="received_status">已接收</string>
     <string name="sent_status">已发送</string>
+    <string name="resend">重发</string>
+    <string name="resend_busy">正在收发，稍后再重发</string>
     <string name="sending_status">发送中 %1$d%%</string>
     <string name="send_unknown_warning">含 %1$d 个表外字符，将用 ? 占位</string>
     <string name="limit_exceeded">单条最多 15 个汉字</string>

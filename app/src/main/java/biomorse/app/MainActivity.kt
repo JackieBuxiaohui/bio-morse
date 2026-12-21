@@ -146,6 +146,7 @@ class MainActivity : AppCompatActivity() {
         val bubble: LinearLayout,
         val main: TextView,
         val meta: TextView,
+        val resend: TextView? = null,
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -758,9 +759,21 @@ class MainActivity : AppCompatActivity() {
     private fun clipFor(profile: SoundProfile): PcmClip =
         clipCache.getOrPut(profile.id) { WavReader.read(this, profile.burstResId) }
 
-    private fun startSend() {
+    private fun resendMessage(text: String) {
+        if (channel.state != ChannelState.LISTENING || previewing) {
+            Toast.makeText(this, R.string.resend_busy, Toast.LENGTH_SHORT).show()
+            return
+        }
+        startSend(textOverride = text)
+    }
+
+    /**
+     * 发送一条消息。textOverride 为空时取输入框内容并清空输入框；
+     * 旧气泡的“重发”会传入历史文本，不改动当前输入框。
+     */
+    private fun startSend(textOverride: String? = null) {
         if (channel.state != ChannelState.LISTENING || previewing) return
-        val text = inputEdit.text.toString().trim()
+        val text = (textOverride ?: inputEdit.text.toString()).trim()
         if (text.isEmpty()) return
         if (!ChineseTelegraphEncoder.isWithinLimit(text)) {
             Toast.makeText(this, R.string.limit_exceeded, Toast.LENGTH_SHORT).show()
@@ -797,7 +810,9 @@ class MainActivity : AppCompatActivity() {
             mainText = text,
             metaText = initialMeta,
         )
-        inputEdit.text.clear()
+        if (textOverride == null) {
+            inputEdit.text.clear()
+        }
         lastSendElementKey = null
         lastSendPercent = -1
         levelBar.progress = 0
@@ -845,6 +860,7 @@ class MainActivity : AppCompatActivity() {
         levelBar.progress = 0
         sendingBubble?.meta?.text =
             "${getString(R.string.sent_status)} · 电码 $telegraph"
+        sendingBubble?.resend?.visibility = View.VISIBLE
         channel.onPlaybackFinished()
         log("声音播放完毕，收尾静音 ${timing.tailMs}ms")
         applyState()
@@ -877,6 +893,7 @@ class MainActivity : AppCompatActivity() {
             }
             refs.meta.text = getString(R.string.errcode_playback, t.message ?: "未知错误")
             refs.meta.setTextColor(color(R.color.bubble_outgoing_text))
+            refs.resend?.visibility = View.VISIBLE
         }
         sendingBubble = null
         channel.onError(getString(R.string.errcode_playback, t.message ?: "未知错误"))
@@ -945,10 +962,38 @@ class MainActivity : AppCompatActivity() {
         }
         bubble.addView(main)
         bubble.addView(meta)
+
+        val resend = if (outgoing) {
+            TextView(this).apply {
+                text = getString(R.string.resend)
+                textSize = 10f
+                gravity = Gravity.CENTER
+                setTextColor(mainColor)
+                setPadding(dp(8), dp(3), dp(8), dp(3))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(10).toFloat()
+                    setColor(Color.TRANSPARENT)
+                    setStroke(dp(1), Color.argb(150, 255, 255, 255))
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    topMargin = dp(5)
+                    gravity = Gravity.END
+                }
+                visibility = View.GONE
+                setOnClickListener { resendMessage(mainText) }
+            }.also { bubble.addView(it) }
+        } else {
+            null
+        }
+
         row.addView(bubble)
         messageContainer.addView(row)
         scrollMessagesToBottom()
-        return BubbleRefs(row, bubble, main, meta)
+        return BubbleRefs(row, bubble, main, meta, resend)
     }
 
     private fun scrollMessagesToBottom() {
